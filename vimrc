@@ -107,13 +107,30 @@ function! s:theme_mode(preference) abort
     return a:preference ==# "'prefer-dark'" ? 'dark' : 'light'
 endfunction
 
-function! s:on_theme_changed(channel, message) abort
-    let l:mode = s:theme_mode(substitute(a:message, '^color-scheme: ', '', ''))
-    if l:mode !=# g:theme_mode
-        let g:theme_mode = l:mode
+function! s:set_theme(mode) abort
+    if a:mode !=# g:theme_mode
+        let g:theme_mode = a:mode
         call s:apply_theme()
         redraw
     endif
+endfunction
+
+function! s:on_theme_changed(channel, message) abort
+    call s:set_theme(s:theme_mode(substitute(a:message, '^color-scheme: ', '', '')))
+endfunction
+
+function! s:read_theme_mode_file() abort
+    if filereadable(s:theme_mode_file)
+        let l:mode = get(readfile(s:theme_mode_file, '', 1), 0, '')
+        if l:mode ==# 'light' || l:mode ==# 'dark'
+            return l:mode
+        endif
+    endif
+    return g:theme_mode
+endfunction
+
+function! s:on_theme_mode_timer(timer) abort
+    call s:set_theme(s:read_theme_mode_file())
 endfunction
 
 let g:theme_mode = 'light'
@@ -129,6 +146,13 @@ if $XDG_CURRENT_DESKTOP =~? '\%(^\|:\)GNOME\%(:\|$\)' && executable('gsettings')
         let g:theme_mode = s:theme_mode(trim(s:theme_preference))
     else
         echomsg 'gsettings: ' . trim(s:theme_preference)
+    endif
+elseif !empty($TERMUX_VERSION) || !empty($THEME_MODE_FILE)
+    let s:theme_mode_file = empty($THEME_MODE_FILE) ? expand('~/.termux/themes/mode') : $THEME_MODE_FILE
+    let g:theme_mode = !empty($TERMUX_VERSION) ? 'dark' : &background
+    let g:theme_mode = s:read_theme_mode_file()
+    if exists('*timer_start') && !exists('s:theme_timer')
+        let s:theme_timer = timer_start(1000, function('s:on_theme_mode_timer'), {'repeat': -1})
     endif
 endif
 call s:apply_theme()
