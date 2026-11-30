@@ -1,9 +1,3 @@
-let g:theme_mode = 'light'
-let s:theme_mode_file = expand('~/.vim/theme.local.vim')
-if filereadable(s:theme_mode_file)
-    execute 'source ' . fnameescape(s:theme_mode_file)
-endif
-
 " General Settings
 set nocompatible
 set modeline modelines=5
@@ -108,6 +102,35 @@ function! s:apply_theme() abort
         execute 'AirlineTheme ' . g:airline_theme
     endif
 endfunction
+
+function! s:theme_mode(preference) abort
+    return a:preference ==# "'prefer-dark'" ? 'dark' : 'light'
+endfunction
+
+function! s:on_theme_changed(channel, message) abort
+    let l:mode = s:theme_mode(substitute(a:message, '^color-scheme: ', '', ''))
+    if l:mode !=# g:theme_mode
+        let g:theme_mode = l:mode
+        call s:apply_theme()
+        redraw
+    endif
+endfunction
+
+let g:theme_mode = 'light'
+if $XDG_CURRENT_DESKTOP =~? '\%(^\|:\)GNOME\%(:\|$\)' && executable('gsettings')
+    let s:theme_setting = 'org.gnome.desktop.interface color-scheme'
+    if exists('*job_start') && (!exists('s:theme_monitor') || job_status(s:theme_monitor) !=# 'run')
+        let s:theme_monitor = job_start('gsettings monitor ' . s:theme_setting, {
+            \ 'out_cb': function('s:on_theme_changed'),
+            \ })
+    endif
+    let s:theme_preference = system('gsettings get ' . s:theme_setting)
+    if v:shell_error == 0
+        let g:theme_mode = s:theme_mode(trim(s:theme_preference))
+    else
+        echomsg 'gsettings: ' . trim(s:theme_preference)
+    endif
+endif
 call s:apply_theme()
 
 " Misc
@@ -140,21 +163,6 @@ for f in globpath('~/.vim/vimrc.d', '*.vim', 0, 1)
         execute 'source ' . fnameescape(f)
     endif
 endfor
-
-function! s:refresh_theme() abort
-    let l:previous_mode = g:theme_mode
-    if filereadable(s:theme_mode_file)
-        execute 'source ' . fnameescape(s:theme_mode_file)
-    endif
-    if g:theme_mode !=# l:previous_mode
-        call s:apply_theme()
-    endif
-endfunction
-
-augroup local_theme
-    autocmd!
-    autocmd FocusGained * call <SID>refresh_theme()
-augroup END
 
 " Temporary Vim Scripts
 augroup local_temporary
